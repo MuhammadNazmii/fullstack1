@@ -2,96 +2,64 @@
 <?php
 session_start();
 
-// DATABASE CONNECTION
-$conn = new mysqli("localhost", "root", "", "borang_permohonan");
-
-if ($conn->connect_error) {
-    die("Database connection failed: " . $conn->connect_error);
-}
-
-$conn->set_charset("utf8mb4");
-
-// DEFAULT DATA
+// Default data
 $data = [
     "nama" => "",
+    "no_kp" => "",
     "no_matrik" => "",
     "telefon" => "",
     "email" => "",
     "program" => "",
-    "tarikh" => "",
-    "masa_mula" => "",
-    "masa_tamat" => "",
-    "bilangan" => "",
-    "tujuan" => ""
+    "tajuk" => "",
+    "kategori" => "",
+    "tujuan" => "",
+    "tarikh" => ""
 ];
 
+$source = $_GET["source"] ?? "session";
 $errors = [];
 
-// PILIH SUMBER DATA
-$source = $_GET["source"] ?? "mysql";
-
-if (!in_array($source, ["session", "cookies", "mysql"])) {
-    $source = "mysql";
+// Get data from Session
+if ($source == "session" && isset($_SESSION["permohonan"])) {
+    $data = $_SESSION["permohonan"];
 }
 
-// 1. AMBIL DATA SESSION
-if ($source == "session") {
-
-    if (isset($_SESSION["permohonan"])) {
-        $data = array_merge($data, $_SESSION["permohonan"]);
-    }
-
-// 2. AMBIL DATA COOKIES
-} elseif ($source == "cookies") {
-
+// Get data from Cookies
+if ($source == "cookies") {
     foreach ($data as $key => $value) {
-        if (isset($_COOKIE[$key])) {
-            $data[$key] = $_COOKIE[$key];
-        }
-    }
-
-// 3. AMBIL DATA MYSQL
-} else {
-
-    $result = $conn->query(
-        "SELECT nama, no_matrik, telefon, email, program,
-                tarikh, masa_mula, masa_tamat, bilangan, tujuan
-         FROM permohonan
-         ORDER BY id ASC
-         LIMIT 1"
-    );
-
-    if ($result && $result->num_rows > 0) {
-        $data = array_merge($data, $result->fetch_assoc());
+        $data[$key] = $_COOKIE[$key] ?? "";
     }
 }
 
-// PAPAR ERROR VALIDATION
-if (isset($_SESSION["errors"])) {
+// Get data from MySQL
+if ($source == "mysql") {
+    mysqli_report(MYSQLI_REPORT_OFF);
+    $conn = new mysqli("localhost", "root", "", "borang_permohonan");
 
-    $errors = $_SESSION["errors"];
+    if (!$conn->connect_error) {
+        $result = $conn->query("SELECT * FROM fasa1_permohonan WHERE id = 1");
 
-    $data = array_merge(
-        $data,
-        $_SESSION["old_data"] ?? []
-    );
+        if ($result && $result->num_rows > 0) {
+            $data = array_merge($data, $result->fetch_assoc());
+        }
 
-    unset($_SESSION["errors"]);
+        $conn->close();
+    } else {
+        $errors["_database"] = "MySQL tidak dapat disambungkan.";
+    }
+}
+
+// Get previous data after validation error
+if (isset($_SESSION["old_data"])) {
+    $data = $_SESSION["old_data"];
     unset($_SESSION["old_data"]);
 }
 
-// FUNGSI PAPAR ERROR
-function displayError($errors, $field) {
-
-    if (isset($errors[$field])) {
-        echo '<div class="text-danger small mt-1">'
-            . htmlspecialchars($errors[$field])
-            . '</div>';
-    }
+if (isset($_SESSION["errors"])) {
+    $errors = $_SESSION["errors"];
+    unset($_SESSION["errors"]);
 }
 
-// TUTUP DATABASE
-$conn->close();
 ?>
 
 <!DOCTYPE html>
@@ -99,175 +67,139 @@ $conn->close();
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
-    <title>Borang Permohonan Makmal Komputer PTSS</title>
+    <title>Borang Permohonan Projek Inovasi</title>
 
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 </head>
 
 <body class="bg-light">
 
-<div class="container mt-5 mb-5">
+<div class="container mt-4 mb-5">
 
-    <div class="card shadow p-4">
+    <!-- SESSION, COOKIES AND MYSQL -->
+    <div class="d-flex justify-content-end gap-2 mb-4">
 
-        <!-- SESSION, COOKIES & MYSQL BUTTONS -->
-        <div class="d-flex justify-content-end gap-2 mb-4">
+        <a href="index.php?source=session" class="btn btn-primary">
+            Session
+        </a>
 
-            <a href="index.php?source=session" class="btn btn-primary">
-                Session
-            </a>
+        <a href="index.php?source=cookies" class="btn btn-primary">
+            Cookies
+        </a>
 
-            <a href="index.php?source=cookies" class="btn btn-primary">
-                Cookies
-            </a>
-
-            <a href="index.php?source=mysql" class="btn btn-primary">
-                MySQL
-            </a>
-
-        </div>
-
-        <!-- TAJUK BORANG -->
-        <h2 class="text-center mb-2">
-            Borang Permohonan Penggunaan Makmal Komputer
-        </h2>
-
-        <p class="text-center text-muted mb-4">
-            Politeknik Tuanku Syed Sirajuddin (PTSS)
-        </p>
-
-        <form action="proses.php" method="POST">
-
-            <!-- MAKLUMAT PEMOHON -->
-            <h5 class="mb-3">A. Maklumat Pemohon</h5>
-
-            <div class="mb-3">
-                <label class="form-label">Nama Penuh</label>
-
-                <input type="text" name="nama"
-                       class="form-control"
-                       value="<?= htmlspecialchars($data['nama']) ?>">
-
-                <?php displayError($errors, 'nama'); ?>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">No. Matrik</label>
-
-                <input type="text" name="no_matrik"
-                       class="form-control"
-                       placeholder="Contoh: 18DIT24F1001"
-                       value="<?= htmlspecialchars($data['no_matrik']) ?>">
-
-                <?php displayError($errors, 'no_matrik'); ?>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">No. Telefon</label>
-
-                <input type="text" name="telefon"
-                       class="form-control"
-                       value="<?= htmlspecialchars($data['telefon']) ?>">
-
-                <?php displayError($errors, 'telefon'); ?>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Email</label>
-
-                <input type="email" name="email"
-                       class="form-control"
-                       value="<?= htmlspecialchars($data['email']) ?>">
-
-                <?php displayError($errors, 'email'); ?>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Program / Kelas</label>
-
-                <input type="text" name="program"
-                       class="form-control"
-                       placeholder="Contoh: DIT3A"
-                       value="<?= htmlspecialchars($data['program']) ?>">
-
-                <?php displayError($errors, 'program'); ?>
-            </div>
-
-            <hr>
-
-            <!-- MAKLUMAT PERMOHONAN -->
-            <h5 class="mb-3">B. Maklumat Permohonan</h5>
-
-            <div class="mb-3">
-                <label class="form-label">Tarikh Penggunaan Makmal</label>
-
-                <input type="date" name="tarikh"
-                       class="form-control"
-                       value="<?= htmlspecialchars($data['tarikh']) ?>">
-
-                <?php displayError($errors, 'tarikh'); ?>
-            </div>
-
-            <div class="row">
-
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Masa Mula</label>
-
-                    <input type="time" name="masa_mula"
-                           class="form-control"
-                           value="<?= htmlspecialchars($data['masa_mula']) ?>">
-
-                    <?php displayError($errors, 'masa_mula'); ?>
-                </div>
-
-                <div class="col-md-6 mb-3">
-                    <label class="form-label">Masa Tamat</label>
-
-                    <input type="time" name="masa_tamat"
-                           class="form-control"
-                           value="<?= htmlspecialchars($data['masa_tamat']) ?>">
-
-                    <?php displayError($errors, 'masa_tamat'); ?>
-                </div>
-
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Bilangan Komputer Diperlukan</label>
-
-                <input type="number" name="bilangan"
-                       class="form-control"
-                       min="1"
-                       placeholder="Contoh: 20"
-                       value="<?= htmlspecialchars($data['bilangan']) ?>">
-
-                <?php displayError($errors, 'bilangan'); ?>
-            </div>
-
-            <div class="mb-3">
-                <label class="form-label">Tujuan Penggunaan Makmal</label>
-
-                <textarea name="tujuan"
-                          class="form-control"
-                          rows="4"
-                          placeholder="Nyatakan tujuan penggunaan makmal komputer..."><?= htmlspecialchars($data['tujuan']) ?></textarea>
-
-                <?php displayError($errors, 'tujuan'); ?>
-            </div>
-
-            <input type="hidden" name="source"
-                   value="<?= htmlspecialchars($source) ?>">
-
-            <!-- SUBMIT BUTTON -->
-            <button type="submit" class="btn btn-primary w-100">
-                Hantar Permohonan
-            </button>
-
-        </form>
+        <a href="index.php?source=mysql" class="btn btn-primary">
+            MySQL
+        </a>
 
     </div>
+
+    <!-- FORM TITLE -->
+    <h3 class="text-center mb-4">
+        BORANG PERMOHONAN SOKONGAN PROJEK INOVASI DIGITAL
+    </h3>
+
+    <?php if (isset($errors["_database"])): ?>
+        <p class="text-danger">
+            <?= htmlspecialchars($errors["_database"]) ?>
+        </p>
+    <?php endif; ?>
+
+    <!-- APPLICATION FORM -->
+    <form action="proses.php" method="POST">
+
+        <input type="hidden" name="source" value="<?= htmlspecialchars($source) ?>">
+
+        <div class="mb-3">
+            <label class="form-label">Nama Penuh <span class="text-danger">*</span></label>
+            <input type="text" name="nama" class="form-control"
+                   value="<?= htmlspecialchars($data["nama"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["nama"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Nombor Kad Pengenalan <span class="text-danger">*</span></label>
+            <input type="text" name="no_kp" class="form-control"
+                   value="<?= htmlspecialchars($data["no_kp"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["no_kp"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Nombor Matrik <span class="text-danger">*</span></label>
+            <input type="text" name="no_matrik" class="form-control"
+                   value="<?= htmlspecialchars($data["no_matrik"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["no_matrik"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Nombor Telefon <span class="text-danger">*</span></label>
+            <input type="text" name="telefon" class="form-control"
+                   value="<?= htmlspecialchars($data["telefon"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["telefon"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">E-mel <span class="text-danger">*</span></label>
+            <input type="text" name="email" class="form-control"
+                   value="<?= htmlspecialchars($data["email"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["email"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Program / Kelas <span class="text-danger">*</span></label>
+            <input type="text" name="program" class="form-control"
+                   value="<?= htmlspecialchars($data["program"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["program"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Tajuk Projek <span class="text-danger">*</span></label>
+            <input type="text" name="tajuk" class="form-control"
+                   value="<?= htmlspecialchars($data["tajuk"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["tajuk"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Kategori Projek <span class="text-danger">*</span></label>
+
+            <select name="kategori" class="form-select">
+                <option value="">-- Pilih Kategori --</option>
+
+                <option value="Web Development" <?= $data["kategori"] == "Web Development" ? "selected" : "" ?>>Web Development</option>
+
+                <option value="Mobile Application" <?= $data["kategori"] == "Mobile Application" ? "selected" : "" ?>>Mobile Application</option>
+
+                <option value="Artificial Intelligence" <?= $data["kategori"] == "Artificial Intelligence" ? "selected" : "" ?>>Artificial Intelligence</option>
+
+                <option value="Internet of Things" <?= $data["kategori"] == "Internet of Things" ? "selected" : "" ?>>Internet of Things</option>
+
+                <option value="Cybersecurity" <?= $data["kategori"] == "Cybersecurity" ? "selected" : "" ?>>Cybersecurity</option>
+
+                <option value="Multimedia" <?= $data["kategori"] == "Multimedia" ? "selected" : "" ?>>Multimedia</option>
+            </select>
+
+            <small class="text-danger"><?= htmlspecialchars($errors["kategori"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Tujuan Permohonan <span class="text-danger">*</span></label>
+            <textarea name="tujuan" class="form-control" rows="4"><?= htmlspecialchars($data["tujuan"]) ?></textarea>
+            <small class="text-danger"><?= htmlspecialchars($errors["tujuan"] ?? "") ?></small>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Tarikh Projek <span class="text-danger">*</span></label>
+            <input type="date" name="tarikh" class="form-control"
+                   value="<?= htmlspecialchars($data["tarikh"]) ?>">
+            <small class="text-danger"><?= htmlspecialchars($errors["tarikh"] ?? "") ?></small>
+        </div>
+
+        <button type="submit" class="btn btn-success w-100">
+            Submit
+        </button>
+
+    </form>
 
 </div>
 
